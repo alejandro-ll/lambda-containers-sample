@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Lambda (imagen en ECR) + API Gateway + DynamoDB
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+  ImageRepositoryUri:
+    Type: String
+    Description: "ECR repo URI (ej: 123456789012.dkr.ecr.eu-west-1.amazonaws.com/agreements)"
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 256
+    Tracing: Active
+    Environment:
+      Variables:
+        TABLE_NAME: !Sub "agreements-${Stage}"
+
+Resources:
+  AgreementsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "agreements-${Stage}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: agreement_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: agreement_id
+          KeyType: HASH
+
+  ImageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "agreements-fn-${Stage}"
+      PackageType: Image
+      ImageUri: !Sub "${ImageRepositoryUri}:prod"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AgreementsTable
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            Path: /agreements
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+    Description: "URL base de la API"
